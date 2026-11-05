@@ -67,6 +67,9 @@
   --ks-tok-punct: #7d8ba0;
   --ks-find-hit: #ffe58a;
   --ks-find-hit-on: #ffb020;
+  /* 编辑器选中：比品牌浅底重一档，白底上才看得出选没选中 */
+  --ks-select-bg: rgba(47, 111, 237, 0.26);
+  --ks-select-match-bg: rgba(47, 111, 237, 0.1);
 
   --ks-radius-panel: 14px;
   --ks-radius-control: 10px;
@@ -148,6 +151,9 @@ html[data-theme='dark'] {
   --ks-tok-punct: rgba(255, 255, 255, 0.4);
   --ks-find-hit: rgba(255, 210, 63, 0.28);
   --ks-find-hit-on: #a8741a;
+  /* 暗底上选中要更亮，深蓝底会沉进背景里 */
+  --ks-select-bg: rgba(107, 160, 255, 0.38);
+  --ks-select-match-bg: rgba(107, 160, 255, 0.14);
 
   --ks-line-field: #424242;
   --ks-line-field-hover: rgba(255, 255, 255, 0.3);
@@ -1095,11 +1101,16 @@ code.ant-typography,
   border-left-color: var(--ks-ink);
 }
 
-/* CM 基础主题给选中/同词匹配写死了淡紫外壳，这里一律压回品牌浅底 */
-.ks-yaml .cm-selectionBackground,
+/* CM 基础主题给选中/同词匹配写死了淡紫外壳，这里换成看得出的选中色 */
+.ks-yaml .cm-selectionBackground {
+  background: var(--ks-select-bg) !important;
+  color: inherit !important;
+}
+
+/* 同词匹配比选中淡一档，避免和真实选区混成一片 */
 .ks-yaml .cm-selectionMatch,
 .ks-yaml .cm-matchingBracket {
-  background: var(--ks-brand-bg) !important;
+  background: var(--ks-select-match-bg) !important;
   color: inherit !important;
 }
 
