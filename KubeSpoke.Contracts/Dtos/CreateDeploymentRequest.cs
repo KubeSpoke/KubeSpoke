@@ -19,15 +19,15 @@ namespace KubeSpoke.Contracts.Dtos
         [MinLength(1)]
         public Container[] Containers { get; set; }
 
-        public string[] ImagePullSecrets { get; set; }
+        public string[]? ImagePullSecrets { get; set; }
 
-        public IList<V1Volume> Volumes { get; set; }
+        public IList<V1Volume>? Volumes { get; set; }
 
         /// <summary>描述，写入 Deployment 注解 kubesphere.io/description</summary>
-        public string Description { get; set; }
+        public string? Description { get; set; }
 
         /// <summary>用户标签，合并进 Deployment 与 Pod 模板 labels；app 键保留给选择器，忽略外部传入</summary>
-        public Dictionary<string, string> Labels { get; set; }
+        public Dictionary<string, string>? Labels { get; set; }
 
         public class Container
         {
@@ -43,7 +43,7 @@ namespace KubeSpoke.Contracts.Dtos
 
             public IList<V1EnvVar>? Env { get; set; }
 
-            public IList<V1VolumeMount> VolumeMounts { get; set; }
+            public IList<V1VolumeMount>? VolumeMounts { get; set; }
         }
     }
 }

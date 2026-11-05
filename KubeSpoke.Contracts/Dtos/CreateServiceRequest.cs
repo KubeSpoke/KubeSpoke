@@ -22,9 +22,9 @@ namespace KubeSpoke.Contracts.Dtos
         public int Port { get; set; } = 80;
 
         /// <summary>描述，写入注解 kubesphere.io/description</summary>
-        public string Description { get; set; }
+        public string? Description { get; set; }
 
         /// <summary>用户标签，合并进 metadata.labels；app 键保留给 selector，不可覆盖</summary>
-        public Dictionary<string, string> Labels { get; set; }
+        public Dictionary<string, string>? Labels { get; set; }
     }
 }

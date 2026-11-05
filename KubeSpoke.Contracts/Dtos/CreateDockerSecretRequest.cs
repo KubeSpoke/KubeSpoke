@@ -19,9 +19,9 @@ namespace KubeSpoke.Contracts.Dtos
         public string UserName { get; set; }
 
         /// <summary>描述，写入注解 kubesphere.io/description</summary>
-        public string Description { get; set; }
+        public string? Description { get; set; }
 
         /// <summary>用户标签，合并进 metadata.labels</summary>
-        public Dictionary<string, string> Labels { get; set; }
+        public Dictionary<string, string>? Labels { get; set; }
     }
 }
