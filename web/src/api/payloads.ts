@@ -210,6 +210,90 @@ export function buildDeploymentPayload(
   }
 }
 
+/**
+ * 创建向导「编辑 YAML」用：把表单值打成与 Create* 接口落到集群一致的清单。
+ * 暴露应用开启时把 Service / Ingress 一并追加，避免切到 YAML 后这部分被静默丢掉。
+ */
+export function buildDeploymentManifests(
+  values: DeploymentFormValues,
+  ctx: Ctx,
+  fallbackPort = 80,
+): Record<string, unknown>[] {
+  const req = buildDeploymentPayload(values, ctx)
+  const labels = { ...(req.Labels ?? {}), app: req.Name }
+  const docs: Record<string, unknown>[] = [
+    {
+      apiVersion: 'apps/v1',
+      kind: 'Deployment',
+      metadata: {
+        name: req.Name,
+        namespace: req.Namespace,
+        labels,
+        ...(req.Description ? { annotations: { 'kubesphere.io/description': req.Description } } : {}),
+      },
+      spec: {
+        replicas: req.Replicas,
+        selector: { matchLabels: { app: req.Name } },
+        template: {
+          metadata: { labels },
+          spec: {
+            ...(req.ImagePullSecrets?.length ? { imagePullSecrets: req.ImagePullSecrets.map((name) => ({ name })) } : {}),
+            containers: req.Containers.map((c) => ({
+              name: c.ContainerName,
+              image: c.Image,
+              ports: [{ containerPort: c.ContainerPort, ...(c.HostPort ? { hostPort: c.HostPort } : {}) }],
+              ...(c.Env?.length ? { env: c.Env } : {}),
+              ...(c.EnvFrom?.length ? { envFrom: c.EnvFrom } : {}),
+              ...(c.VolumeMounts?.length ? { volumeMounts: c.VolumeMounts } : {}),
+            })),
+            ...(req.Volumes?.length ? { volumes: req.Volumes } : {}),
+          },
+        },
+      },
+    },
+  ]
+  if (!values.ExposeEnabled) return docs
+
+  const { service, ingress } = buildExposePayloads(values, ctx, fallbackPort)
+  docs.push({
+    apiVersion: 'v1',
+    kind: 'Service',
+    metadata: {
+      name: service.Name,
+      namespace: service.Namespace,
+      labels: { ...(service.Labels ?? {}), app: service.AppName },
+      ...(service.Description ? { annotations: { 'kubesphere.io/description': service.Description } } : {}),
+    },
+    spec: {
+      type: service.Type,
+      selector: { app: service.AppName },
+      ports: [{ port: service.Port }],
+    },
+  })
+  if (ingress) {
+    const annotations = {
+      ...(ingress.Annotations ?? {}),
+      ...(ingress.Description ? { 'kubesphere.io/description': ingress.Description } : {}),
+    }
+    docs.push({
+      apiVersion: 'networking.k8s.io/v1',
+      kind: 'Ingress',
+      metadata: {
+        name: ingress.Name,
+        namespace: ingress.Namespace,
+        ...(ingress.Labels ? { labels: ingress.Labels } : {}),
+        ...(Object.keys(annotations).length ? { annotations } : {}),
+      },
+      spec: {
+        ...(ingress.IngressClassName ? { ingressClassName: ingress.IngressClassName } : {}),
+        ...(ingress.Tls?.length ? { tls: ingress.Tls } : {}),
+        rules: ingress.Rules,
+      },
+    })
+  }
+  return docs
+}
+
 /* ---------------- Service ---------------- */
 
 export interface ServiceFormValues {

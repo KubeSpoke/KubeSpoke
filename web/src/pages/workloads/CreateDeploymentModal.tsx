@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react'
 import type { FormInstance } from 'antd'
 import KsCreateModal from '../../components/KsCreateModal'
 import { clusterApi } from '../../api/cluster'
+import { resourceApi } from '../../api/resources'
 import {
+  buildDeploymentManifests,
   buildDeploymentPayload,
   buildExposePayloads,
   deploymentVolumeConflict,
@@ -17,6 +19,7 @@ import type {
 import { useResource } from '../../hooks/useResource'
 import { useClusterStore } from '../../store/useClusterStore'
 import { YamlPreview } from '../../components/YamlPreview'
+import { toYaml } from '../../utils/yaml'
 import { ExposeFields } from './ExposeFields'
 
 const DNS_NAME_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
@@ -50,6 +53,8 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
   const [step, setStep] = useState(0)
   const [maxStep, setMaxStep] = useState(0)
   const [tick, setTick] = useState(0)
+  const [yamlOn, setYamlOn] = useState(false)
+  const [yamlText, setYamlText] = useState('')
   // 工作负载页是集群级的，页面上没有命名空间上下文，创建时在这里选
   const [ns, setNs] = useState(namespace)
   const namespaces = useClusterStore((s) => s.namespaces)
@@ -103,6 +108,22 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
     form.resetFields()
     setStep(0)
     setMaxStep(0)
+    setYamlOn(false)
+    setYamlText('')
+  }
+
+  /** 切到 YAML 时按当前表单生成清单；切回表单时丢弃文本，表单值不受影响 */
+  const toggleYaml = (on: boolean) => {
+    if (on) {
+      const values = form.getFieldsValue(true) as FormValues
+      const manifests = buildDeploymentManifests(
+        values,
+        { cluster, namespace: ns },
+        values.Containers?.[0]?.ContainerPort ?? 80,
+      )
+      setYamlText(manifests.map((m) => toYaml(m)).join('\n---\n'))
+    }
+    setYamlOn(on)
   }
 
   const validateStep = async (s: number) => {
@@ -190,6 +211,25 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
     }
   }
 
+  const submitYaml = async () => {
+    if (!yamlText.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yamlText)
+      message.success('已提交')
+      onCreated()
+      onClose()
+      reset()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <KsCreateModal
       open={open}
@@ -201,7 +241,11 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
       onPrev={prev}
       onStepClick={goto}
       okButtonProps={{ loading: busy, disabled: busy }}
-      onOk={submit}
+      onOk={yamlOn ? submitYaml : submit}
+      yamlOn={yamlOn}
+      onYamlToggle={toggleYaml}
+      yamlValue={yamlText}
+      onYamlChange={setYamlText}
       onCancel={() => {
         reset()
         onClose()

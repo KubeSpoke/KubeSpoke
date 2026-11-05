@@ -2,6 +2,7 @@ import { CloseOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { Button, Modal, Switch } from 'antd'
 import type { ModalProps } from 'antd'
 import type { ReactNode } from 'react'
+import { YamlEditor } from './YamlEditor'
 
 type Props = Omit<ModalProps, 'footer' | 'closable' | 'closeIcon' | 'title' | 'onCancel' | 'onOk'> & {
   title: ReactNode
@@ -19,6 +20,9 @@ type Props = Omit<ModalProps, 'footer' | 'closable' | 'closeIcon' | 'title' | 'o
   showYamlToggle?: boolean
   onYamlToggle?: (on: boolean) => void
   yamlOn?: boolean
+  /** 开启 YAML 模式后编辑器的内容与回调；不传则开关只是摆设 */
+  yamlValue?: string
+  onYamlChange?: (value: string) => void
 }
 
 /**
@@ -36,6 +40,8 @@ export function KsCreateModal({
   showYamlToggle = true,
   onYamlToggle,
   yamlOn,
+  yamlValue,
+  onYamlChange,
   onCancel,
   onOk,
   okText = '确定',
@@ -82,8 +88,8 @@ export function KsCreateModal({
         </div>
       </div>
 
-      {/* 步骤条 */}
-      {wizard && (
+      {/* 步骤条（YAML 模式下整份清单由文本负责，不再显示步骤） */}
+      {wizard && !yamlOn && (
         <div className="flex items-center gap-10 bg-[var(--ks-fill-soft)] px-7 py-3">
           {steps!.map((s, i) => {
             const done = i < current!
@@ -113,19 +119,25 @@ export function KsCreateModal({
       )}
 
       {/* 内容 */}
-      <div className="max-h-[62vh] overflow-auto px-8 py-6">{children}</div>
+      <div className="max-h-[62vh] overflow-auto px-8 py-6">
+        {yamlOn && onYamlChange ? (
+          <YamlEditor value={yamlValue} onChange={onYamlChange} minRows={20} maxRows={26} />
+        ) : (
+          children
+        )}
+      </div>
 
       {/* 页脚 */}
       <div className="flex items-center justify-end gap-3 px-7" style={{ height: 64 }}>
         <Button onClick={close} style={{ borderRadius: 6, height: 34, paddingInline: 22 }}>
           取消
         </Button>
-        {wizard && current! > 0 && (
+        {wizard && !yamlOn && current! > 0 && (
           <Button icon={<LeftOutlined />} iconPosition="end" onClick={onPrev} style={{ borderRadius: 6, height: 34, paddingInline: 18 }}>
             上一步
           </Button>
         )}
-        {wizard && !atLast ? (
+        {wizard && !atLast && !yamlOn ? (
           <Button type="primary" onClick={onNext} style={{ borderRadius: 6, height: 34, paddingInline: 22 }}>
             {nextText}
             <RightOutlined style={{ fontSize: 11 }} />
