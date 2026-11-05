@@ -117,7 +117,12 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
       ])
     else if (s === 4 && form.getFieldValue('ExposeEnabled')) {
       fields = [['ExposeServicePort']]
-      if ((form.getFieldValue('ExposeMethod') ?? 'service') !== 'service') fields.push(['ExposePath'])
+      if ((form.getFieldValue('ExposeMethod') ?? 'service') !== 'service') {
+        fields.push(['ExposePath'], ['ExposeHost'])
+        const tlsMode = form.getFieldValue('ExposeTlsMode') ?? 'none'
+        if (tlsMode === 'certmanager') fields.push(['ExposeIssuerName'])
+        if (tlsMode === 'secret') fields.push(['ExposeTlsSecret'])
+      }
     }
     // 步骤 2/3 无强制必填
     if (!fields.length) return true
@@ -215,6 +220,8 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
           ExposeServicePort: 80,
           ExposePath: '/',
           ExposePathType: 'Prefix',
+          ExposeTlsMode: 'none',
+          ExposeIssuerKind: 'ClusterIssuer',
         }}
         onValuesChange={(changed) => {
           if ('ExposeEnabled' in changed && changed.ExposeEnabled) {

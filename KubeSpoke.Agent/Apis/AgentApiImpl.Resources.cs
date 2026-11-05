@@ -381,10 +381,21 @@ namespace KubeSpoke.Agent.Apis
         }
 
         /// <summary>描述写入 kubesphere.io/description 注解；空则返回 null（不产生空注解对象）。</summary>
-        private static Dictionary<string, string> BuildAnnotations(string description)
+        private static Dictionary<string, string> BuildAnnotations(
+            string description, IDictionary<string, string> user = null)
         {
-            if (string.IsNullOrWhiteSpace(description)) return null;
-            return new Dictionary<string, string> { ["kubesphere.io/description"] = description };
+            var annotations = new Dictionary<string, string>();
+            if (user != null)
+            {
+                foreach (var kv in user)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value)) continue;
+                    if (kv.Key == "kubesphere.io/description") continue; // 描述走 Description 字段
+                    annotations[kv.Key] = kv.Value;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(description)) annotations["kubesphere.io/description"] = description;
+            return annotations.Count > 0 ? annotations : null;
         }
     }
 }

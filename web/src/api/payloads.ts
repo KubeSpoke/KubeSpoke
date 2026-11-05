@@ -112,7 +112,15 @@ export interface ExposeFormValues {
   ExposePath?: string
   ExposePathType?: 'Prefix' | 'Exact' | 'ImplementationSpecific'
   ExposeIngressClass?: string
+  /** 证书来源：不启用 / 已有 TLS Secret / cert-manager 自动签发 */
+  ExposeTlsMode?: 'none' | 'secret' | 'certmanager'
+  /** 已有证书的名字（ExposeTlsMode=secret） */
   ExposeTlsSecret?: string
+  /** cert-manager 签发者类型与名称（ExposeTlsMode=certmanager） */
+  ExposeIssuerKind?: 'ClusterIssuer' | 'Issuer'
+  ExposeIssuerName?: string
+  /** cert-manager 写入证书的 Secret 名，留空用 <服务名>-tls */
+  ExposeCertSecret?: string
 }
 
 export interface DeploymentFormValues extends ExposeFormValues {
@@ -254,6 +262,8 @@ export interface IngressFormValues {
   IngressClassName?: string
   Rules?: RuleRow[]
   Tls?: TlsRow[]
+  /** 额外注解，例如 cert-manager.io/cluster-issuer */
+  Annotations?: Record<string, string>
   Description?: string
   LabelRows?: LabelRowIn[]
 }
@@ -289,6 +299,11 @@ export function buildIngressPayload(values: IngressFormValues, ctx: Ctx): Create
   const className = values.IngressClassName?.trim()
   const labels = labelsFromRows(values.LabelRows)
   const description = values.Description?.trim()
+  const annotations = Object.fromEntries(
+    Object.entries(values.Annotations ?? {})
+      .map(([k, v]) => [k.trim(), (v ?? '').trim()])
+      .filter(([k, v]) => k && v),
+  )
 
   return {
     ClustName: ctx.cluster,
@@ -297,6 +312,7 @@ export function buildIngressPayload(values: IngressFormValues, ctx: Ctx): Create
     ...(className ? { IngressClassName: className } : {}),
     ...(tls.length ? { Tls: tls } : {}),
     Rules: rules,
+    ...(Object.keys(annotations).length ? { Annotations: annotations } : {}),
     ...(description ? { Description: description } : {}),
     ...(labels ? { Labels: labels } : {}),
   }
@@ -329,6 +345,17 @@ export function buildExposePayloads(
   if (method === 'service') return { service }
 
   const host = values.ExposeHost?.trim()
+  const tlsMode = values.ExposeTlsMode ?? (values.ExposeTlsSecret ? 'secret' : 'none')
+  const certSecret = values.ExposeCertSecret?.trim() || `${name || 'app'}-tls`
+  const tlsSecret = tlsMode === 'certmanager' ? certSecret : values.ExposeTlsSecret?.trim()
+  const issuerName = values.ExposeIssuerName?.trim()
+  const annotations =
+    tlsMode === 'certmanager' && issuerName
+      ? {
+          [values.ExposeIssuerKind === 'Issuer' ? 'cert-manager.io/issuer' : 'cert-manager.io/cluster-issuer']:
+            issuerName,
+        }
+      : undefined
   const ingress = buildIngressPayload(
     {
       Name: name,
@@ -341,10 +368,9 @@ export function buildExposePayloads(
           ],
         },
       ],
-      Tls:
-        method === 'ingress' && host && values.ExposeTlsSecret
-          ? [{ hosts: [host], secretName: values.ExposeTlsSecret }]
-          : undefined,
+      Annotations: annotations,
+      // cert-manager 靠 spec.tls 才会去申请证书；没有注解时它什么都不做
+      Tls: host && tlsSecret ? [{ hosts: [host], secretName: tlsSecret }] : undefined,
     },
     ctx,
   )

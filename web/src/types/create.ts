@@ -91,6 +91,8 @@ export interface CreateIngressPayload {
   IngressClassName?: string
   Tls?: { hosts: string[]; secretName: string }[]
   Rules: IngressRuleIn[]
+  /** 额外注解，例如 cert-manager.io/cluster-issuer */
+  Annotations?: Record<string, string>
   Description?: string
   Labels?: Record<string, string>
 }

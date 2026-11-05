@@ -106,6 +106,8 @@ export function ExposeAppModal({ open, onClose, cluster, namespace, appName, def
           ExposeServicePort: defaultPort,
           ExposePath: '/',
           ExposePathType: 'Prefix',
+          ExposeTlsMode: 'none',
+          ExposeIssuerKind: 'ClusterIssuer',
         }}
       >
         <ExposeFields

@@ -24,5 +24,8 @@ namespace KubeSpoke.Contracts.Dtos
 
         /// <summary>用户标签，合并进 metadata.labels</summary>
         public Dictionary<string, string>? Labels { get; set; }
+
+        /// <summary>额外注解，例如 cert-manager.io/cluster-issuer（cert-manager 自动签发证书）</summary>
+        public Dictionary<string, string>? Annotations { get; set; }
     }
 }

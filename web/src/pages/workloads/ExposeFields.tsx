@@ -15,6 +15,12 @@ const PATH_TYPES = [
   { label: 'ImplementationSpecific', value: 'ImplementationSpecific' },
 ]
 
+const TLS_MODES = [
+  { label: '不启用', value: 'none' },
+  { label: 'cert-manager 自动签发', value: 'certmanager' },
+  { label: '已有 Secret', value: 'secret' },
+]
+
 const DNS1123_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
 
 interface Props {
@@ -29,6 +35,9 @@ interface Props {
 /** 暴露应用表单字段（创建向导与详情页共用），依赖外层 Form 提供 Expose* 字段 */
 export function ExposeFields({ namePlaceholder, classOptions, tlsSecretOptions, classesLoading, secretsLoading }: Props) {
   const method = (Form.useWatch('ExposeMethod') as ExposeMethod | undefined) ?? 'service'
+  const tlsMode = (Form.useWatch('ExposeTlsMode') as 'none' | 'secret' | 'certmanager' | undefined) ?? 'none'
+  const issuerKind = Form.useWatch('ExposeIssuerKind') as 'ClusterIssuer' | 'Issuer' | undefined
+  const tlsOn = method !== 'service' && tlsMode !== 'none'
 
   return (
     <>
@@ -75,7 +84,12 @@ export function ExposeFields({ namePlaceholder, classOptions, tlsSecretOptions, 
         <>
           <Row gutter={12}>
             <Col span={10}>
-              <Form.Item label="域名" name="ExposeHost" extra="留空表示匹配所有域名（catch-all）">
+              <Form.Item
+                label="域名"
+                name="ExposeHost"
+                rules={tlsOn ? [{ required: true, message: '启用 TLS 需要域名' }] : []}
+                extra={tlsOn ? 'TLS 证书按此域名申请' : '留空表示匹配所有域名（catch-all）'}
+              >
                 <Input placeholder="app.example.com" />
               </Form.Item>
             </Col>
@@ -99,16 +113,75 @@ export function ExposeFields({ namePlaceholder, classOptions, tlsSecretOptions, 
                 </Form.Item>
               </Col>
               <Col span={12}>
-                <Form.Item label="TLS 证书" name="ExposeTlsSecret" extra="仅填写域名时生效">
-                  <Select allowClear showSearch placeholder="可选" loading={secretsLoading} options={tlsSecretOptions} />
+                <Form.Item label="TLS 证书" name="ExposeTlsMode">
+                  <Select options={TLS_MODES} />
                 </Form.Item>
               </Col>
             </Row>
           )}
 
           {method === 'gateway' && (
+            <>
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item label="TLS 证书" name="ExposeTlsMode">
+                    <Select options={TLS_MODES} />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                网关方式固定不指定 IngressClass，使用集群默认入口。
+              </Typography.Text>
+            </>
+          )}
+
+          {tlsOn && (
+            <Row gutter={12}>
+              {tlsMode === 'secret' && (
+                <Col span={12}>
+                  <Form.Item
+                    label="已有 TLS Secret"
+                    name="ExposeTlsSecret"
+                    rules={[{ required: true, message: '请选择证书 Secret' }]}
+                  >
+                    <Select allowClear showSearch placeholder="kubernetes.io/tls" loading={secretsLoading} options={tlsSecretOptions} />
+                  </Form.Item>
+                </Col>
+              )}
+              {tlsMode === 'certmanager' && (
+                <>
+                  <Col span={6}>
+                    <Form.Item label="Issuer 类型" name="ExposeIssuerKind">
+                      <Select
+                        options={[
+                          { label: 'ClusterIssuer', value: 'ClusterIssuer' },
+                          { label: 'Issuer', value: 'Issuer' },
+                        ]}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col span={9}>
+                    <Form.Item
+                      label="Issuer 名称"
+                      name="ExposeIssuerName"
+                      rules={[{ required: true, message: '必填' }]}
+                    >
+                      <Input placeholder="letsencrypt-prod" />
+                    </Form.Item>
+                  </Col>
+                  <Col span={9}>
+                    <Form.Item label="证书 Secret" name="ExposeCertSecret" extra="留空用 <服务名>-tls">
+                      <Input placeholder="证书会写入这个 Secret" />
+                    </Form.Item>
+                  </Col>
+                </>
+              )}
+            </Row>
+          )}
+
+          {tlsOn && tlsMode === 'certmanager' && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              网关方式固定不指定 IngressClass，使用集群默认入口。
+              需要集群已安装 cert-manager；会在 Ingress 上加 {issuerKind === 'Issuer' ? 'cert-manager.io/issuer' : 'cert-manager.io/cluster-issuer'} 注解。
             </Typography.Text>
           )}
         </>

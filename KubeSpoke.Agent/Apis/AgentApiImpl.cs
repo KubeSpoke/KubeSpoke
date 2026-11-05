@@ -620,7 +620,7 @@ namespace KubeSpoke.Agent.Apis
                 {
                     Name = request.Name,
                     Labels = BuildLabels(request.Labels),
-                    Annotations = BuildAnnotations(request.Description),
+                    Annotations = BuildAnnotations(request.Description, request.Annotations),
                 },
                 Spec = new V1IngressSpec
                 {
