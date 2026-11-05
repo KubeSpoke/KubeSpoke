@@ -20,6 +20,8 @@ import { toYaml } from '../utils/yaml'
 import { resourceDescriptors, clusterPath } from '../config/nav'
 import type { ResourceDescriptor } from '../config/nav'
 import type { V1Pod } from '../types/k8s'
+import { YamlEditor } from '../components/YamlEditor'
+import { ExposeAppModal } from './workloads/ExposeAppModal'
 
 const DEPLOYMENTS: ResourceDescriptor = {
   key: 'deployments',
@@ -222,6 +224,7 @@ export function DeploymentDetailBody({
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [rollbackSel, setRollbackSel] = useState<string>('')
   const [scaleOpen, setScaleOpen] = useState(false)
+  const [exposeOpen, setExposeOpen] = useState(false)
   const [settings, setSettings] = useState<{ replicas: number; containers: { name: string; image: string }[] } | null>(null)
   /** 期望副本数的草稿值，null 表示未编辑；换集群/项目/应用时丢弃 */
   const [repDraft, setRepDraft] = useState<number | null>(null)
@@ -540,6 +543,7 @@ export function DeploymentDetailBody({
   }
 
   const portRows = containers.flatMap((c) => c.ports ?? [])
+  const exposePort = portRows.find((p) => p.containerPort)?.containerPort ?? 80
   const pagination: TablePaginationConfig = {
     pageSize,
     onShowSizeChange: (_, s) => setPageSize(s),
@@ -575,6 +579,9 @@ export function DeploymentDetailBody({
               <Tag color="blue" variant="filled" className="!mr-0">
                 部署
               </Tag>
+              <Button size="small" disabled={!cluster || !depName} onClick={() => setExposeOpen(true)}>
+                暴露应用
+              </Button>
               <Dropdown menu={headerMenu} trigger={['click']}>
                 <Button size="small">
                   更多操作 <DownOutlined />
@@ -996,20 +1003,11 @@ export function DeploymentDetailBody({
         cancelButtonProps={{ style: yamlModal?.editable ? undefined : { display: 'none' }}}
         confirmLoading={busy}
       >
-        {yamlModal?.editable ? (
-          <Input.TextArea
-            className="kbd-mono"
-            spellCheck={false}
-            value={yamlModal.text}
-            onChange={(e) => setYamlModal({ ...yamlModal, text: e.target.value })}
-            autoSize={{ minRows: 16, maxRows: 26 }}
-            style={{ fontSize: 12 }}
-          />
-        ) : (
-          <pre className="kbd-mono m-0 overflow-auto rounded bg-[var(--ks-fill-soft)] p-3 text-xs" style={{ maxHeight: 520 }}>
-            {yamlModal?.text}
-          </pre>
-        )}
+        <YamlEditor
+          value={yamlModal?.text ?? ''}
+          readOnly={!yamlModal?.editable}
+          onChange={(text) => setYamlModal((v) => (v ? { ...v, text } : v))}
+        />
       </Modal>
 
       <Modal
@@ -1161,6 +1159,19 @@ export function DeploymentDetailBody({
           )}
         </div>
       </Modal>
+
+      <ExposeAppModal
+        open={exposeOpen}
+        onClose={() => setExposeOpen(false)}
+        cluster={cluster}
+        namespace={ns}
+        appName={depName}
+        defaultPort={exposePort}
+        onCreated={() => {
+          refreshAll()
+          onChanged?.()
+        }}
+      />
 
       <Drawer open={!!logPod} onClose={() => setLogPod(null)} size={760} title={`容器组日志 · ${logPod ?? ''}`} destroyOnHidden>
         <PodLogStream cluster={cluster} namespace={ns} pod={logPod ?? ''} />

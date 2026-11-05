@@ -25,6 +25,7 @@ import { toYaml } from '../utils/yaml'
 import type { ResourceDescriptor } from '../config/nav'
 import type { Metrics, V1Event, V1Node } from '../types/k8s'
 import { StatCard } from '../components/StatCard'
+import { YamlEditor } from '../components/YamlEditor'
 
 /**
  * 集群节点的通用描述符：列表/详情读取沿用 clusterApi.nodes（后端有类型化接口，字段完整），
@@ -286,9 +287,7 @@ export function NodeActions({ node, onChanged, onDeleted, trigger }: NodeActions
           </Button>
         }
       >
-        <pre className="kbd-mono m-0 max-h-[56vh] overflow-auto rounded-md bg-[var(--ks-fill-soft)] p-3 text-xs">
-          {yamlText ?? ''}
-        </pre>
+        <YamlEditor readOnly value={yamlText ?? ''} minRows={10} maxRows={22} />
       </Modal>
     </>
   )

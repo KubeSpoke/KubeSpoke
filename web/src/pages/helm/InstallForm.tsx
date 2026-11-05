@@ -5,6 +5,7 @@ import { helmApi } from '../../api/helm'
 import type { HelmChart, HelmOperation, HelmRepoRow, HelmRelease } from '../../api/helm'
 import { useClusterStore } from '../../store/useClusterStore'
 import { NAME_RULE, isChartRef } from './util'
+import { YamlEditor } from '../../components/YamlEditor'
 
 type Common = { cluster: string; onClose: () => void; onDone: () => void }
 
@@ -259,13 +260,7 @@ export default function InstallForm(props: Props) {
               : '生效值可在详情抽屉的「生效值」页签里对照；勾下面「沿用线上值」时这里只填要改的键'
           }
         >
-          <Input.TextArea
-            className="kbd-mono"
-            spellCheck={false}
-            rows={8}
-            style={{ fontSize: 12 }}
-            placeholder={'# 例如\nreplicaCount: 2'}
-          />
+          <YamlEditor minRows={8} maxRows={14} placeholder="# 例如 replicaCount: 2" />
         </Form.Item>
 
         {!installing && (

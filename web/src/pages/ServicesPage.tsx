@@ -27,6 +27,7 @@ import CanaryModal from './network/CanaryModal'
 import CreateIngressModal from './network/CreateIngressModal'
 import CreateServiceModal from './network/CreateServiceModal'
 import { StatCard } from '../components/StatCard'
+import { YamlEditor } from '../components/YamlEditor'
 
 /** Endpoint 没有独立菜单位，但详情路由复用通用资源详情页 */
 const ENDPOINTS: ResourceDescriptor = {
@@ -938,14 +939,7 @@ export default function ServicesPage() {
         confirmLoading={busy}
       >
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>保存将按 YAML 替换集群中的该资源。</Typography.Text>
-        <Input.TextArea
-          className="kbd-mono mt-2"
-          spellCheck={false}
-          value={yamlText?.text ?? ''}
-          onChange={(e) => setYamlText((v) => (v ? { ...v, text: e.target.value } : v))}
-          autoSize={{ minRows: 16, maxRows: 26 }}
-          style={{ fontSize: 12 }}
-        />
+        <YamlEditor className="mt-2" value={yamlText?.text ?? ''} onChange={(text) => setYamlText((v) => (v ? { ...v, text } : v))} />
       </Modal>
 
       {canaryRow && (

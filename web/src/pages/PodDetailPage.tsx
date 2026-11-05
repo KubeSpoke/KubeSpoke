@@ -1,4 +1,4 @@
-import { App, Alert, Button, Card, Descriptions, Dropdown, Empty, Input, Modal, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { App, Alert, Button, Card, Descriptions, Dropdown, Empty, Modal, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import { ContainerOutlined, DownOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ReactNode } from 'react'
@@ -18,6 +18,7 @@ import { toYaml } from '../utils/yaml'
 import { datetime } from '../utils/format'
 import { clusterPath } from '../config/nav'
 import type { ResourceDescriptor } from '../config/nav'
+import { YamlEditor } from '../components/YamlEditor'
 
 const PODS: ResourceDescriptor = { key: 'pods', label: '容器组', kind: 'Pod', group: '', version: 'v1', plural: 'pods', scope: 'Namespaced', statusKind: 'phase' }
 
@@ -461,11 +462,11 @@ export function PodDetailBody({
         />
 
       <Modal open={yamlOpen} title={`编辑 YAML · ${pod}`} width={720} confirmLoading={busy} onCancel={() => setYamlOpen(false)} onOk={saveYaml} okText="提交">
-        <Input.TextArea className="kbd-mono" spellCheck={false} value={yamlText} onChange={(e) => setYamlText(e.target.value)} autoSize={{ minRows: 16, maxRows: 26 }} style={{ fontSize: 12 }} />
+        <YamlEditor value={yamlText} onChange={setYamlText} />
       </Modal>
 
       <Modal open={viewOpen} title={`查看 YAML · ${pod}`} width={720} onCancel={() => setViewOpen(false)} footer={<Button onClick={() => setViewOpen(false)}>关闭</Button>}>
-        <pre className="kbd-mono m-0 max-h-[60vh] overflow-auto rounded bg-[var(--ks-fill-soft)] p-3 text-xs">{toYaml(data ?? {})}</pre>
+        <YamlEditor readOnly value={toYaml(data ?? {})} minRows={10} maxRows={22} />
       </Modal>
     </>
   )

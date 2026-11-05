@@ -1,13 +1,23 @@
-import { App, Button, Card, Col, Flex, Form, Input, InputNumber, Radio, Row, Select, Typography } from 'antd'
+import { App, Button, Card, Col, Flex, Form, Input, InputNumber, Radio, Row, Select, Switch, Typography } from 'antd'
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import { useMemo, useState } from 'react'
 import type { FormInstance } from 'antd'
 import KsCreateModal from '../../components/KsCreateModal'
 import { clusterApi } from '../../api/cluster'
-import { buildDeploymentPayload, deploymentVolumeConflict } from '../../api/payloads'
-import type { ContainerForm, DeploymentFormValues as FormValues, MountSource } from '../../api/payloads'
+import {
+  buildDeploymentPayload,
+  buildExposePayloads,
+  deploymentVolumeConflict,
+} from '../../api/payloads'
+import type {
+  ContainerForm,
+  DeploymentFormValues as FormValues,
+  MountSource,
+} from '../../api/payloads'
 import { useResource } from '../../hooks/useResource'
+import { useClusterStore } from '../../store/useClusterStore'
 import { YamlPreview } from '../../components/YamlPreview'
+import { ExposeFields } from './ExposeFields'
 
 const DNS_NAME_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
 
@@ -31,7 +41,7 @@ interface Props {
   onCreated: () => void
 }
 
-const STEPS = ['基本信息', '容器组设置', '存储设置', '高级设置']
+const STEPS = ['基本信息', '容器组设置', '存储设置', '高级设置', '暴露应用']
 
 export default function CreateDeploymentModal({ open, onClose, cluster, namespace, onCreated }: Props) {
   const { message } = App.useApp()
@@ -40,18 +50,36 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
   const [step, setStep] = useState(0)
   const [maxStep, setMaxStep] = useState(0)
   const [tick, setTick] = useState(0)
+  // 工作负载页是集群级的，页面上没有命名空间上下文，创建时在这里选
+  const [ns, setNs] = useState(namespace)
+  const namespaces = useClusterStore((s) => s.namespaces)
 
   // 引用数据只在弹窗打开时拉取
-  const configMaps = useResource(() => (open ? clusterApi.configMaps(cluster, namespace) : Promise.resolve([])), [open, cluster, namespace])
-  const secrets = useResource(() => (open ? clusterApi.secrets(cluster, namespace) : Promise.resolve([])), [open, cluster, namespace])
-  const pvcs = useResource(() => (open ? clusterApi.pvcs(cluster, namespace) : Promise.resolve([])), [open, cluster, namespace])
+  const configMaps = useResource(() => (open ? clusterApi.configMaps(cluster, ns) : Promise.resolve([])), [open, cluster, ns])
+  const secrets = useResource(() => (open ? clusterApi.secrets(cluster, ns) : Promise.resolve([])), [open, cluster, ns])
+  const pvcs = useResource(() => (open ? clusterApi.pvcs(cluster, ns) : Promise.resolve([])), [open, cluster, ns])
+  const classes = useResource(() => (open ? clusterApi.ingressClasses(cluster) : Promise.resolve([])), [open, cluster])
 
   const preview = useMemo(
     // 读全量 store（含未挂载字段），与 submit 的 getFieldsValue(true) 一致，避免切步后预览丢失前序步骤的值
-    () => buildDeploymentPayload(form.getFieldsValue(true) as FormValues, { cluster, namespace }),
+    () => buildDeploymentPayload(form.getFieldsValue(true) as FormValues, { cluster, namespace: ns }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tick, open, cluster, namespace],
+    [tick, open, cluster, ns],
   )
+
+  const exposePreview = useMemo(() => {
+    const values = form.getFieldsValue(true) as FormValues
+    if (!values.ExposeEnabled) return undefined
+    const { service, ingress } = buildExposePayloads(
+      values,
+      { cluster, namespace: ns },
+      values.Containers?.[0]?.ContainerPort ?? 80,
+    )
+    return { Service: service, ...(ingress ? { Ingress: ingress } : {}) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, open, cluster, ns])
+
+  const exposeEnabled = !!form.getFieldValue('ExposeEnabled')
 
   const cmOptions: Options = (configMaps.data ?? []).map((cm) => ({ label: cm.metadata?.name ?? '', value: cm.metadata?.name ?? '' }))
   const cmKeyMap = useMemo(
@@ -63,6 +91,13 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
     .filter((s) => s.type === 'kubernetes.io/dockerconfigjson')
     .map((s) => ({ label: s.name, value: s.name }))
   const pvcOptions: Options = (pvcs.data ?? []).map((p) => ({ label: p.metadata?.name ?? '', value: p.metadata?.name ?? '' }))
+  const classOptions: Options = (classes.data ?? [])
+    .map((c) => c.metadata?.name)
+    .filter((n): n is string => !!n)
+    .map((n) => ({ label: n, value: n }))
+  const tlsSecretOptions: Options = (secrets.data ?? [])
+    .filter((s) => s.type === 'kubernetes.io/tls')
+    .map((s) => ({ label: s.name, value: s.name }))
 
   const reset = () => {
     form.resetFields()
@@ -80,6 +115,10 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
         ['Containers', i, 'Image'],
         ['Containers', i, 'ContainerPort'],
       ])
+    else if (s === 4 && form.getFieldValue('ExposeEnabled')) {
+      fields = [['ExposeServicePort']]
+      if ((form.getFieldValue('ExposeMethod') ?? 'service') !== 'service') fields.push(['ExposePath'])
+    }
     // 步骤 2/3 无强制必填
     if (!fields.length) return true
     try {
@@ -105,12 +144,37 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
 
   const submit = async () => {
     // 逐级校验，避免跳步绕过必填
-    for (let s = 0; s <= 1; s++) if (!(await validateStep(s))) { setStep(s); return }
+    for (const s of [0, 1, 4]) if (!(await validateStep(s))) { setStep(s); return }
     const values = form.getFieldsValue(true) as FormValues
     setBusy(true)
     try {
-      await clusterApi.createDeployment(buildDeploymentPayload(values, { cluster, namespace }))
-      message.success('Deployment 已创建：' + values.Name)
+      await clusterApi.createDeployment(buildDeploymentPayload(values, { cluster, namespace: ns }))
+      let exposeError = ''
+      if (values.ExposeEnabled) {
+        const expose = buildExposePayloads(
+          values,
+          { cluster, namespace: ns },
+          values.Containers?.[0]?.ContainerPort ?? 80,
+        )
+        try {
+          await clusterApi.createService(expose.service)
+          if (expose.ingress) {
+            try {
+              await clusterApi.createIngress(expose.ingress)
+            } catch (e) {
+              exposeError = `Ingress 创建失败：${(e as Error).message}`
+            }
+          }
+        } catch (e) {
+          exposeError = `Service 创建失败：${(e as Error).message}`
+        }
+      }
+      if (exposeError) {
+        // Deployment 已经落地，不能让用户重提一次
+        message.warning(`Deployment 已创建，但暴露应用未完成：${exposeError}`)
+      } else {
+        message.success(values.ExposeEnabled ? 'Deployment 与暴露资源已创建' : 'Deployment 已创建：' + values.Name)
+      }
       onCreated()
       onClose()
       reset()
@@ -142,8 +206,23 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
         form={form}
         layout="vertical"
         preserve
-        initialValues={{ Replicas: 1, Containers: [newContainer()] }}
-        onValuesChange={() => setTick((t) => t + 1)}
+        initialValues={{
+          Replicas: 1,
+          Containers: [newContainer()],
+          ExposeEnabled: false,
+          ExposeMethod: 'service',
+          ExposeServiceType: 'ClusterIP',
+          ExposeServicePort: 80,
+          ExposePath: '/',
+          ExposePathType: 'Prefix',
+        }}
+        onValuesChange={(changed) => {
+          if ('ExposeEnabled' in changed && changed.ExposeEnabled) {
+            const port = form.getFieldValue(['Containers', 0, 'ContainerPort'])
+            if (port) form.setFieldValue('ExposeServicePort', port)
+          }
+          setTick((t) => t + 1)
+        }}
       >
         {step === 0 && (
           <>
@@ -167,7 +246,13 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
               </Col>
               <Col span={6}>
                 <Form.Item label="命名空间">
-                  <Input value={namespace} disabled />
+                  <Select
+                    showSearch
+                    value={ns}
+                    onChange={setNs}
+                    placeholder="选择命名空间"
+                    options={namespaces.map((n) => ({ label: n.name, value: n.name }))}
+                  />
                 </Form.Item>
               </Col>
             </Row>
@@ -268,6 +353,32 @@ export default function CreateDeploymentModal({ open, onClose, cluster, namespac
               )}
             </Form.List>
             <YamlPreview value={preview} maxHeight={300} />
+          </>
+        )}
+
+        {step === 4 && (
+          <>
+            <Form.Item
+              label="暴露应用"
+              name="ExposeEnabled"
+              valuePropName="checked"
+              extra="开启后随 Deployment 一并创建 Service；Ingress / 网关方式还会创建路由。"
+            >
+              <Switch />
+            </Form.Item>
+
+            {exposeEnabled && (
+              <>
+                <ExposeFields
+                  namePlaceholder={form.getFieldValue('Name') || 'my-app'}
+                  classOptions={classOptions}
+                  tlsSecretOptions={tlsSecretOptions}
+                  classesLoading={classes.loading}
+                  secretsLoading={secrets.loading}
+                />
+                <YamlPreview value={exposePreview} label="暴露资源预览" />
+              </>
+            )}
           </>
         )}
       </Form>

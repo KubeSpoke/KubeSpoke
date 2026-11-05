@@ -41,6 +41,7 @@ import { toYaml } from '../../utils/yaml'
 import type { ResourceDescriptor } from '../../config/nav'
 import { InviteMemberModal } from './MembersPage'
 import { StatCard } from '../../components/StatCard'
+import { YamlEditor } from '../../components/YamlEditor'
 
 /** inline 描述符：本页面只用通用 K8s 接口读写 RBAC 对象 */
 const CLUSTER_ROLE: ResourceDescriptor = {
@@ -355,15 +356,7 @@ function EditYamlModal({
           {error}
         </Typography.Text>
       )}
-      <Input.TextArea
-        className="kbd-mono"
-        spellCheck={false}
-        value={text}
-        placeholder={loading ? '读取中…' : ''}
-        onChange={(e) => setDraft(e.target.value)}
-        autoSize={{ minRows: 14, maxRows: 24 }}
-        style={{ fontSize: 12 }}
-      />
+      <YamlEditor value={text} placeholder={loading ? '读取中…' : ''} onChange={setDraft} minRows={14} maxRows={24} />
     </Modal>
   )
 }

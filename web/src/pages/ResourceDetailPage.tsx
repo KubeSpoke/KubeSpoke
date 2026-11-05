@@ -20,6 +20,7 @@ import { useResource } from '../hooks/useResource'
 import { useClusterStore } from '../store/useClusterStore'
 import { toYaml } from '../utils/yaml'
 import { datetime, memory } from '../utils/format'
+import { YamlEditor } from '../components/YamlEditor'
 
 /* ------------------------------------------------------------------ 常量与工具 */
 
@@ -1192,9 +1193,7 @@ export function ResourceDetailBody({
     label: 'YAML',
     children: (
       <div className="p-5">
-        <pre className="kbd-mono m-0 overflow-auto rounded bg-[var(--ks-fill-soft)] p-3 text-xs" style={{ maxHeight: 520 }}>
-          {toYaml(data ?? {})}
-        </pre>
+        <YamlEditor readOnly value={toYaml(data ?? {})} minRows={16} maxRows={26} />
       </div>
     ),
   })
@@ -1265,11 +1264,11 @@ export function ResourceDetailBody({
       )}
 
       <Modal open={yamlOpen} title={`编辑 YAML · ${decoded}`} width={720} confirmLoading={busy} onCancel={() => setYamlOpen(false)} onOk={saveYaml} okText="提交">
-        <Input.TextArea className="kbd-mono" spellCheck={false} value={yamlText} onChange={(e) => setYamlText(e.target.value)} autoSize={{ minRows: 16, maxRows: 26 }} style={{ fontSize: 12 }} />
+        <YamlEditor value={yamlText} onChange={setYamlText} />
       </Modal>
 
       <Modal open={viewOpen} title={`查看 YAML · ${decoded}`} width={720} onCancel={() => setViewOpen(false)} footer={<Button onClick={() => setViewOpen(false)}>关闭</Button>}>
-        <pre className="kbd-mono m-0 max-h-[60vh] overflow-auto rounded bg-[var(--ks-fill-soft)] p-3 text-xs">{toYaml(data ?? {})}</pre>
+        <YamlEditor readOnly value={toYaml(data ?? {})} minRows={10} maxRows={22} />
       </Modal>
     </>
   )

@@ -7,6 +7,7 @@ import type { K8sObject } from '../api/resources'
 import type { ResourceDescriptor } from '../config/nav'
 import { toYaml } from '../utils/yaml'
 import { confirmApply } from './ApplyGuard'
+import { YamlEditor } from './YamlEditor'
 
 /** 行操作弹窗逻辑：ResourceListPage 与后续专属列表页共用 */
 export interface KsActionCtx {
@@ -816,7 +817,7 @@ function YamlEditWrapper({
 
   return (
     <>
-      <Input.TextArea className="kbd-mono" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 16, maxRows: 26 }} style={{ fontSize: 12 }} />
+      <YamlEditor value={text} onChange={setText} />
       <div className="mt-4 text-right">
         <Space>
           <Button onClick={onCancel}>取消</Button>

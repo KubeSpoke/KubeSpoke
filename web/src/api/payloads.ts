@@ -100,13 +100,29 @@ export interface ContainerForm {
   Mounts?: MountRowIn[]
 }
 
-export interface DeploymentFormValues {
+/** 暴露应用表单：创建向导与详情页「暴露应用」共用 */
+export interface ExposeFormValues {
+  /** Deployment 名，Service 靠 selector app=<Name> 选中 Pod */
   Name?: string
+  ExposeMethod?: 'service' | 'ingress' | 'gateway'
+  ExposeServiceName?: string
+  ExposeServiceType?: 'ClusterIP' | 'NodePort'
+  ExposeServicePort?: number
+  ExposeHost?: string
+  ExposePath?: string
+  ExposePathType?: 'Prefix' | 'Exact' | 'ImplementationSpecific'
+  ExposeIngressClass?: string
+  ExposeTlsSecret?: string
+}
+
+export interface DeploymentFormValues extends ExposeFormValues {
   Replicas?: number
   ImagePullSecrets?: string[]
   Containers?: ContainerForm[]
   Description?: string
   LabelRows?: LabelRowIn[]
+  /** 是否在创建 Deployment 后一并暴露应用 */
+  ExposeEnabled?: boolean
 }
 
 const mountSig = (m: MountRowIn) => (m.source === 'pvc' ? `pvc:${m.claimName ?? ''}` : `host:${m.hostPath ?? ''}`)
@@ -284,6 +300,55 @@ export function buildIngressPayload(values: IngressFormValues, ctx: Ctx): Create
     ...(description ? { Description: description } : {}),
     ...(labels ? { Labels: labels } : {}),
   }
+}
+
+/* ---------------- 暴露应用 ---------------- */
+
+/**
+ * Service 必须先于 Ingress 创建；Ingress / 网关方式都带一个 ClusterIP Service 作为后端。
+ * 网关方式固定不指定 IngressClass，交给集群默认入口。
+ */
+export function buildExposePayloads(
+  values: ExposeFormValues,
+  ctx: Ctx,
+  fallbackPort = 80,
+): { service: CreateServicePayload; ingress?: CreateIngressPayload } {
+  const name = values.ExposeServiceName?.trim() || values.Name?.trim() || ''
+  const port =
+    values.ExposeServicePort && values.ExposeServicePort > 0 ? values.ExposeServicePort : fallbackPort
+  const method = values.ExposeMethod ?? 'service'
+  const service = buildServicePayload(
+    {
+      Name: name,
+      AppName: values.Name?.trim() ?? '',
+      Type: method === 'service' ? values.ExposeServiceType : 'ClusterIP',
+      Port: port,
+    },
+    ctx,
+  )
+  if (method === 'service') return { service }
+
+  const host = values.ExposeHost?.trim()
+  const ingress = buildIngressPayload(
+    {
+      Name: name,
+      IngressClassName: method === 'ingress' ? values.ExposeIngressClass?.trim() : undefined,
+      Rules: [
+        {
+          host,
+          paths: [
+            { path: values.ExposePath?.trim() || '/', pathType: values.ExposePathType ?? 'Prefix', service: name, port },
+          ],
+        },
+      ],
+      Tls:
+        method === 'ingress' && host && values.ExposeTlsSecret
+          ? [{ hosts: [host], secretName: values.ExposeTlsSecret }]
+          : undefined,
+    },
+    ctx,
+  )
+  return { service, ingress }
 }
 
 /* ---------------- ConfigMap ---------------- */

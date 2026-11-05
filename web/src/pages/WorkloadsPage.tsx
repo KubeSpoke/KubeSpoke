@@ -24,6 +24,7 @@ import { useClusterStore } from '../store/useClusterStore'
 import { datetime } from '../utils/format'
 import { toYaml } from '../utils/yaml'
 import CreateDeploymentModal from './workloads/CreateDeploymentModal'
+import { YamlEditor } from '../components/YamlEditor'
 
 /** 部署走通用 K8s 接口拿全量对象（DTO 缺 spec.replicas / status.conditions） */
 const DEPLOYMENTS: ResourceDescriptor = {
@@ -739,13 +740,7 @@ export default function WorkloadsPage() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {yamlText?.obj ? '保存将按 YAML 替换集群中的该资源。' : '确认字段后提交创建。'}
         </Typography.Text>
-        <Input.TextArea
-          className="kbd-mono mt-2"
-          value={yamlText?.text ?? ''}
-          onChange={(e) => setYamlText((v) => (v ? { ...v, text: e.target.value } : v))}
-          autoSize={{ minRows: 16, maxRows: 26 }}
-          style={{ fontSize: 12 }}
-        />
+        <YamlEditor className="mt-2" value={yamlText?.text ?? ''} onChange={(text) => setYamlText((v) => (v ? { ...v, text } : v))} />
       </Modal>
 
       {detailRow?.d.key === 'deployments' && (

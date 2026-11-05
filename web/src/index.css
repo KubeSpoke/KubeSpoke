@@ -57,6 +57,17 @@
   --ks-code-bg: #eef1f7;
   --ks-code-color: #40506a;
 
+  /* YAML 编辑器着色：只有这里定义，编辑器与暗色各配一套，组件里一律引用变量 */
+  --ks-tok-key: #0f6ab4;
+  --ks-tok-str: #177245;
+  --ks-tok-mark: #8a5a00;
+  --ks-tok-comment: #93a1b3;
+  --ks-tok-anchor: #7c5cff;
+  --ks-tok-tag: #1fa79a;
+  --ks-tok-punct: #7d8ba0;
+  --ks-find-hit: #ffe58a;
+  --ks-find-hit-on: #ffb020;
+
   --ks-radius-panel: 14px;
   --ks-radius-control: 10px;
 
@@ -127,6 +138,16 @@ html[data-theme='dark'] {
 
   --ks-code-bg: rgba(255, 255, 255, 0.08);
   --ks-code-color: rgba(255, 255, 255, 0.65);
+
+  --ks-tok-key: #6ab8ff;
+  --ks-tok-str: #8ad8a8;
+  --ks-tok-mark: #e0b26a;
+  --ks-tok-comment: rgba(255, 255, 255, 0.35);
+  --ks-tok-anchor: #a48bff;
+  --ks-tok-tag: #4fd1c0;
+  --ks-tok-punct: rgba(255, 255, 255, 0.4);
+  --ks-find-hit: rgba(255, 210, 63, 0.28);
+  --ks-find-hit-on: #a8741a;
 
   --ks-line-field: #424242;
   --ks-line-field-hover: rgba(255, 255, 255, 0.3);
@@ -1010,4 +1031,140 @@ code.ant-typography,
   .ant-table-body::-webkit-scrollbar {
     height: 6px;
   }
+}
+
+/* ---------------------------------------------------------------- YAML 编辑器
+   CodeMirror 不带自己的配色（theme 传空），底色/文字/光标全部由这里给，
+   所以明暗主题切换只需要改变量，不碰组件。行高与 YamlEditor.tsx 的 LINE_H 同值。 */
+.ks-yaml {
+  position: relative;
+}
+
+.ks-yaml-editor {
+  border: 1px solid var(--ks-line-field);
+  border-radius: var(--ks-radius-control);
+  background: var(--ks-surface);
+  overflow: hidden;
+}
+
+.ks-yaml-editor:hover {
+  border-color: var(--ks-line-field-hover);
+}
+
+.ks-yaml:focus-within .ks-yaml-editor {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-bg);
+}
+
+.ks-yaml .cm-editor {
+  background: transparent;
+}
+
+.ks-yaml .cm-editor.cm-focused {
+  outline: none;
+}
+
+.ks-yaml .cm-content,
+.ks-yaml .cm-gutters {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ks-yaml .cm-gutters {
+  background: var(--ks-fill-soft-2);
+  color: var(--ks-faint);
+  border: none;
+}
+
+.ks-yaml .cm-lineNumbers .cm-gutterElement {
+  padding: 0 4px 0 10px;
+}
+
+.ks-yaml .cm-activeLineGutter {
+  background: var(--ks-brand-bg);
+  color: var(--ks-ink);
+}
+
+.ks-yaml .cm-activeLine {
+  background: var(--ks-hover);
+}
+
+.ks-yaml .cm-cursor,
+.ks-yaml .cm-dropCursor {
+  border-left-color: var(--ks-ink);
+}
+
+/* CM 基础主题给选中/同词匹配写死了淡紫外壳，这里一律压回品牌浅底 */
+.ks-yaml .cm-selectionBackground,
+.ks-yaml .cm-selectionMatch,
+.ks-yaml .cm-matchingBracket {
+  background: var(--ks-brand-bg) !important;
+  color: inherit !important;
+}
+
+/* 搜索命中：全部一层淡黄，光标所在的当前条加深并描一圈品牌色 */
+.ks-yaml .ks-yaml-hit {
+  background: var(--ks-find-hit);
+  border-radius: 2px;
+}
+
+.ks-yaml .ks-yaml-hit-on {
+  background: var(--ks-find-hit-on);
+  box-shadow: 0 0 0 1px var(--color-brand);
+}
+
+/* 搜索框：钉在编辑区右上角，浮在内容之上 */
+.ks-yaml-find {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  background: var(--ks-shell);
+  box-shadow: var(--ks-shadow-popup);
+}
+
+.ks-yaml-find-input {
+  width: 148px !important;
+}
+
+.ks-yaml-find-count {
+  min-width: 42px;
+  padding-right: 2px;
+  font-size: 11px;
+  color: var(--ks-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ks-yaml-find-none {
+  color: var(--ks-danger-text);
+}
+
+.ks-yaml-find-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ks-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ks-yaml-find-btn:hover {
+  background: var(--ks-fill);
+  color: var(--ks-ink);
+}
+
+.ks-yaml-find-btn-on {
+  background: var(--ks-brand-bg);
+  color: var(--color-brand);
 }

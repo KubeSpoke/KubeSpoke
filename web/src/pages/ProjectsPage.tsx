@@ -39,6 +39,7 @@ import { datetime } from '../utils/format'
 import { toYaml } from '../utils/yaml'
 import type { V1Event } from '../types/k8s'
 import { StatCard } from '../components/StatCard'
+import { YamlEditor } from '../components/YamlEditor'
 
 /** 项目 = Namespace。这里用通用资源接口取完整对象，才能拿到 annotations */
 const NAMESPACE: ResourceDescriptor = {
@@ -756,14 +757,7 @@ function YamlModal({ project, cluster, onClose }: { project: K8sObject; cluster:
   return (
     <Modal open title={`查看 YAML · ${name}`} width={720} onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>}>
       <Spin spinning={loading}>
-        <Input.TextArea
-          readOnly
-          spellCheck={false}
-          className="kbd-mono"
-          value={toYaml(data ?? project)}
-          autoSize={{ minRows: 14, maxRows: 24 }}
-          style={{ fontSize: 12 }}
-        />
+        <YamlEditor readOnly value={toYaml(data ?? project)} minRows={14} maxRows={24} />
       </Spin>
     </Modal>
   )

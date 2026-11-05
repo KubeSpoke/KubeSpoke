@@ -30,6 +30,7 @@ import CreatePvcModal from './storage/CreatePvcModal'
 import { CreateSecretModal } from './config/CreateSecretModal'
 import { CreateConfigMapModal } from './config/CreateConfigMapModal'
 import { StatCard } from '../components/StatCard'
+import { YamlEditor } from '../components/YamlEditor'
 
 /** 设计 token：品牌 var(--color-brand)，状态色 ok/warn/danger/muted（与节点管理页同源） */
 const TONE_COLOR: Record<string, string> = { ok: 'var(--color-ok)', warn: 'var(--color-warn)', danger: 'var(--color-danger)', muted: 'var(--ks-muted)' }
@@ -1264,14 +1265,7 @@ export default function ResourceListPage() {
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             编辑后提交，服务端按 YAML 逐个创建 / 替换资源。
           </Typography.Text>
-          <Input.TextArea
-            className="kbd-mono mt-2"
-            spellCheck={false}
-            value={yaml}
-            onChange={(e) => setYaml(e.target.value)}
-            autoSize={{ minRows: 12, maxRows: 20 }}
-            style={{ fontSize: 12 }}
-          />
+          <YamlEditor className="mt-2" value={yaml} onChange={setYaml} minRows={12} maxRows={20} />
         </Modal>
       )}
 
