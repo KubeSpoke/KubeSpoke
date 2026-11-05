@@ -3,8 +3,10 @@ import { useState } from 'react'
 import KsCreateModal from '../../components/KsCreateModal'
 import { DescriptionField, LabelRowsField } from '../../components/LabelRowsField'
 import { clusterApi } from '../../api/cluster'
-import { buildServicePayload } from '../../api/payloads'
+import { buildServiceManifest, buildServicePayload } from '../../api/payloads'
 import type { ServiceFormValues } from '../../api/payloads'
+import { resourceApi } from '../../api/resources'
+import { useYamlMode } from '../../hooks/useYamlMode'
 import { YamlPreview } from '../../components/YamlPreview'
 
 interface Props {
@@ -24,9 +26,13 @@ export default function CreateServiceModal({ open, onClose, cluster, namespace, 
   const [busy, setBusy] = useState(false)
   const watched = Form.useWatch([], form) as ServiceFormValues | undefined
   const preview = buildServicePayload(watched ?? {}, { cluster, namespace })
+  const yaml = useYamlMode(() => [
+    buildServiceManifest(form.getFieldsValue(true) as ServiceFormValues, { cluster, namespace }),
+  ])
 
   const close = () => {
     form.resetFields()
+    yaml.reset()
     onClose()
   }
 
@@ -50,14 +56,36 @@ export default function CreateServiceModal({ open, onClose, cluster, namespace, 
     }
   }
 
+  const submitYaml = async () => {
+    if (!yaml.text.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yaml.text)
+      message.success('已提交')
+      onCreated()
+      close()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <KsCreateModal
       open={open}
       title="创建服务"
       onCancel={close}
-      onOk={submit}
+      onOk={yaml.on ? submitYaml : submit}
       okText="创建"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: busy }}
+      yamlOn={yaml.on}
+      onYamlToggle={yaml.toggle}
+      yamlValue={yaml.text}
+      onYamlChange={yaml.setText}
     >
       <Form
         form={form}

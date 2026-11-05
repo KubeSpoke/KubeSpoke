@@ -255,43 +255,52 @@ export function buildDeploymentManifests(
   if (!values.ExposeEnabled) return docs
 
   const { service, ingress } = buildExposePayloads(values, ctx, fallbackPort)
-  docs.push({
+  docs.push(serviceToManifest(service))
+  if (ingress) docs.push(ingressToManifest(ingress))
+  return docs
+}
+
+/** CreateService 落库后的样子：app=<AppName> 同时进 label 与 selector，端口不带 targetPort */
+function serviceToManifest(req: CreateServicePayload): Record<string, unknown> {
+  const annotations = descAnnotation(req.Description)
+  return {
     apiVersion: 'v1',
     kind: 'Service',
     metadata: {
-      name: service.Name,
-      namespace: service.Namespace,
-      labels: { ...(service.Labels ?? {}), app: service.AppName },
-      ...(service.Description ? { annotations: { 'kubesphere.io/description': service.Description } } : {}),
+      name: req.Name,
+      namespace: req.Namespace,
+      labels: { ...(req.Labels ?? {}), app: req.AppName },
+      ...(annotations ? { annotations } : {}),
     },
     spec: {
-      type: service.Type,
-      selector: { app: service.AppName },
-      ports: [{ port: service.Port }],
+      type: req.Type,
+      selector: { app: req.AppName },
+      ports: [{ port: req.Port }],
     },
-  })
-  if (ingress) {
-    const annotations = {
-      ...(ingress.Annotations ?? {}),
-      ...(ingress.Description ? { 'kubesphere.io/description': ingress.Description } : {}),
-    }
-    docs.push({
-      apiVersion: 'networking.k8s.io/v1',
-      kind: 'Ingress',
-      metadata: {
-        name: ingress.Name,
-        namespace: ingress.Namespace,
-        ...(ingress.Labels ? { labels: ingress.Labels } : {}),
-        ...(Object.keys(annotations).length ? { annotations } : {}),
-      },
-      spec: {
-        ...(ingress.IngressClassName ? { ingressClassName: ingress.IngressClassName } : {}),
-        ...(ingress.Tls?.length ? { tls: ingress.Tls } : {}),
-        rules: ingress.Rules,
-      },
-    })
   }
-  return docs
+}
+
+/** 注解合并规则与 Agent 的 BuildAnnotations 一致：描述优先，其余来自表单 */
+function ingressToManifest(req: CreateIngressPayload): Record<string, unknown> {
+  const annotations = {
+    ...(req.Annotations ?? {}),
+    ...(descAnnotation(req.Description) ?? {}),
+  }
+  return {
+    apiVersion: 'networking.k8s.io/v1',
+    kind: 'Ingress',
+    metadata: {
+      name: req.Name,
+      namespace: req.Namespace,
+      ...(req.Labels ? { labels: req.Labels } : {}),
+      ...(Object.keys(annotations).length ? { annotations } : {}),
+    },
+    spec: {
+      ...(req.IngressClassName ? { ingressClassName: req.IngressClassName } : {}),
+      ...(req.Tls?.length ? { tls: req.Tls } : {}),
+      rules: req.Rules,
+    },
+  }
 }
 
 /* ---------------- Service ---------------- */
@@ -320,6 +329,11 @@ export function buildServicePayload(values: ServiceFormValues, ctx: Ctx): Create
     ...(description ? { Description: description } : {}),
     ...(labels ? { Labels: labels } : {}),
   }
+}
+
+/** 创建服务弹窗切到 YAML 时用，清单与 CreateService 落到集群的完全一致 */
+export function buildServiceManifest(values: ServiceFormValues, ctx: Ctx): Record<string, unknown> {
+  return serviceToManifest(buildServicePayload(values, ctx))
 }
 
 /* ---------------- Ingress ---------------- */
@@ -400,6 +414,11 @@ export function buildIngressPayload(values: IngressFormValues, ctx: Ctx): Create
     ...(description ? { Description: description } : {}),
     ...(labels ? { Labels: labels } : {}),
   }
+}
+
+/** 创建路由弹窗切到 YAML 时用，清单与 CreateIngress 落到集群的完全一致 */
+export function buildIngressManifest(values: IngressFormValues, ctx: Ctx): Record<string, unknown> {
+  return ingressToManifest(buildIngressPayload(values, ctx))
 }
 
 /* ---------------- 暴露应用 ---------------- */
@@ -499,6 +518,11 @@ export function buildConfigMapPayload(
   }
 }
 
+/** 请求体里嵌套的就是完整清单，YAML 模式直接取出 */
+export function buildConfigMapManifest(values: ConfigMapFormValues, ctx: Ctx): Record<string, unknown> {
+  return buildConfigMapPayload(values, ctx).ConfigMap as Record<string, unknown>
+}
+
 /* ---------------- Secret ---------------- */
 
 export interface SecretFormValues {
@@ -547,6 +571,55 @@ export function buildTlsSecretPayload(
   }
 }
 
+/** Secret 的 data 要求 base64；口令可能含中文，不能直接 btoa 原文 */
+function base64Utf8(text: string): string {
+  let bin = ''
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b)
+  return btoa(bin)
+}
+
+/** 与 Agent 自建的 dockerconfigjson 内容一致（auths 下一层是 username/password） */
+export function buildDockerSecretManifest(values: SecretFormValues, ctx: Ctx): Record<string, unknown> {
+  const req = buildDockerSecretPayload(values, ctx)
+  const config = JSON.stringify({
+    auths: { [req.Domain]: { username: req.UserName, password: req.Password } },
+  })
+  const annotations = descAnnotation(req.Description)
+  return {
+    apiVersion: 'v1',
+    kind: 'Secret',
+    type: 'kubernetes.io/dockerconfigjson',
+    metadata: {
+      name: req.Name,
+      namespace: req.Namespace,
+      ...(req.Labels ? { labels: req.Labels } : {}),
+      ...(annotations ? { annotations } : {}),
+    },
+    data: { '.dockerconfigjson': base64Utf8(config) },
+  }
+}
+
+/**
+ * PFX 只能由服务端用 X509Certificate2 解析，浏览器里给出待填的 PEM 模板。
+ * 用 stringData 而不是 data，用户直接粘 PEM 明文即可，不必自己 base64。
+ */
+export function buildTlsSecretManifest(values: SecretFormValues, ctx: Ctx): Record<string, unknown> {
+  const req = buildTlsSecretPayload(values, undefined, ctx)
+  const annotations = descAnnotation(req.Description)
+  return {
+    apiVersion: 'v1',
+    kind: 'Secret',
+    type: 'kubernetes.io/tls',
+    metadata: {
+      name: req.Name,
+      namespace: req.Namespace,
+      ...(req.Labels ? { labels: req.Labels } : {}),
+      ...(annotations ? { annotations } : {}),
+    },
+    stringData: { 'tls.crt': '', 'tls.key': '' },
+  }
+}
+
 /* ---------------- PVC ---------------- */
 
 export interface PvcFormValues {
@@ -586,4 +659,9 @@ export function buildPvcPayload(values: PvcFormValues, ctx: Ctx): CreatePvcPaylo
       },
     },
   }
+}
+
+/** 请求体里嵌套的就是完整清单，YAML 模式直接取出 */
+export function buildPvcManifest(values: PvcFormValues, ctx: Ctx): Record<string, unknown> {
+  return buildPvcPayload(values, ctx).Pvc as Record<string, unknown>
 }

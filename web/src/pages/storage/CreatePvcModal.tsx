@@ -3,9 +3,11 @@ import { useState } from 'react'
 import KsCreateModal from '../../components/KsCreateModal'
 import { DescriptionField, LabelRowsField } from '../../components/LabelRowsField'
 import { clusterApi } from '../../api/cluster'
-import { buildPvcPayload } from '../../api/payloads'
+import { buildPvcManifest, buildPvcPayload } from '../../api/payloads'
 import type { PvcFormValues as FormValues } from '../../api/payloads'
+import { resourceApi } from '../../api/resources'
 import { useResource } from '../../hooks/useResource'
+import { useYamlMode } from '../../hooks/useYamlMode'
 import { YamlPreview } from '../../components/YamlPreview'
 
 interface Props {
@@ -27,6 +29,7 @@ export default function CreatePvcModal({ open, onClose, cluster, namespace, onCr
   const [form] = Form.useForm<FormValues>()
   const [busy, setBusy] = useState(false)
   const watched = Form.useWatch([], form)
+  const yaml = useYamlMode(() => [buildPvcManifest(form.getFieldsValue(true) as FormValues, { cluster, namespace })])
 
   // 弹窗没打开就不去拉集群级的 StorageClass 列表
   const classes = useResource(
@@ -46,8 +49,29 @@ export default function CreatePvcModal({ open, onClose, cluster, namespace, onCr
       await clusterApi.createPersistentVolumeClaim(buildPvcPayload(values, { cluster, namespace }))
       message.success(`PVC 已创建：${values.name?.trim()}`)
       form.resetFields()
+      yaml.reset()
       onClose()
       onCreated()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitYaml = async () => {
+    if (!yaml.text.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yaml.text)
+      message.success('已提交')
+      onCreated()
+      form.resetFields()
+      yaml.reset()
+      onClose()
     } catch (e) {
       message.error((e as Error).message)
     } finally {
@@ -58,6 +82,7 @@ export default function CreatePvcModal({ open, onClose, cluster, namespace, onCr
   const cancel = () => {
     if (busy) return
     form.resetFields()
+    yaml.reset()
     onClose()
   }
 
@@ -66,9 +91,13 @@ export default function CreatePvcModal({ open, onClose, cluster, namespace, onCr
       open={open}
       title="创建持久卷声明"
       okText="创建"
-      okButtonProps={{ loading: busy }}
-      onOk={submit}
+      okButtonProps={{ loading: busy, disabled: busy }}
+      onOk={yaml.on ? submitYaml : submit}
       onCancel={cancel}
+      yamlOn={yaml.on}
+      onYamlToggle={yaml.toggle}
+      yamlValue={yaml.text}
+      onYamlChange={yaml.setText}
     >
       <Form
         form={form}

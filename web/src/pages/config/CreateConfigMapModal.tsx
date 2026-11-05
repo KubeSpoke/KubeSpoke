@@ -4,8 +4,10 @@ import KsCreateModal from '../../components/KsCreateModal'
 import { DescriptionField, LabelRowsField } from '../../components/LabelRowsField'
 import { DataItemsField } from './DataItemsField'
 import { clusterApi } from '../../api/cluster'
-import { buildConfigMapPayload } from '../../api/payloads'
+import { buildConfigMapManifest, buildConfigMapPayload } from '../../api/payloads'
 import type { ConfigMapFormValues as FormValues } from '../../api/payloads'
+import { resourceApi } from '../../api/resources'
+import { useYamlMode } from '../../hooks/useYamlMode'
 import { YamlPreview } from '../../components/YamlPreview'
 
 interface Props {
@@ -26,6 +28,9 @@ export function CreateConfigMapModal({ open, onClose, cluster, namespace, onCrea
 
   const watched = Form.useWatch([], form) as FormValues | undefined
   const preview = buildConfigMapPayload(watched ?? {}, { cluster, namespace })
+  const yaml = useYamlMode(() => [
+    buildConfigMapManifest(form.getFieldsValue(true) as FormValues, { cluster, namespace }),
+  ])
 
   // 每次打开重置为「一行空数据项」，避免上次的残留
   useEffect(() => {
@@ -34,6 +39,7 @@ export function CreateConfigMapModal({ open, onClose, cluster, namespace, onCrea
 
   const close = () => {
     form.resetFields()
+    yaml.reset()
     onClose()
   }
 
@@ -58,14 +64,36 @@ export function CreateConfigMapModal({ open, onClose, cluster, namespace, onCrea
     }
   }
 
+  const submitYaml = async () => {
+    if (!yaml.text.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yaml.text)
+      message.success('已提交')
+      onCreated()
+      close()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <KsCreateModal
       open={open}
       title="创建配置字典"
       onCancel={close}
-      onOk={submit}
+      onOk={yaml.on ? submitYaml : submit}
       okText="创建"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: busy }}
+      yamlOn={yaml.on}
+      onYamlToggle={yaml.toggle}
+      yamlValue={yaml.text}
+      onYamlChange={yaml.setText}
     >
       <Form form={form} layout="vertical" initialValues={{ items: [{ key: '', value: '' }] }}>
         <Form.Item

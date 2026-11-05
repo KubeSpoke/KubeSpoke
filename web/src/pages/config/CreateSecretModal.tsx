@@ -5,8 +5,16 @@ import type { UploadFile } from 'antd'
 import KsCreateModal from '../../components/KsCreateModal'
 import { DescriptionField, LabelRowsField } from '../../components/LabelRowsField'
 import { clusterApi } from '../../api/cluster'
-import { buildDockerSecretPayload, buildTlsSecretPayload } from '../../api/payloads'
+import {
+  buildDockerSecretManifest,
+  buildDockerSecretPayload,
+  buildTlsSecretManifest,
+  buildTlsSecretPayload,
+} from '../../api/payloads'
 import type { SecretFormValues as FormValues } from '../../api/payloads'
+import { resourceApi } from '../../api/resources'
+import { useYamlMode } from '../../hooks/useYamlMode'
+import { toYaml } from '../../utils/yaml'
 import { YamlPreview } from '../../components/YamlPreview'
 
 interface Props {
@@ -41,8 +49,18 @@ export function CreateSecretModal({ open, onClose, cluster, namespace, onCreated
       ? buildDockerSecretPayload(all ?? {}, ctx)
       : buildTlsSecretPayload(all ?? {}, pfxBase64, ctx)
 
+  const yaml = useYamlMode(() => {
+    const values = form.getFieldsValue(true) as FormValues
+    if (kind === 'docker') return [buildDockerSecretManifest(values, ctx)]
+    // PFX 只能在服务端解析，这里给待填 PEM 的模板
+    return `# PFX 只能在服务端解析：把证书链与私钥分别填入下面的 tls.crt / tls.key\n${toYaml(
+      buildTlsSecretManifest(values, ctx),
+    )}`
+  })
+
   const reset = () => {
     form.resetFields()
+    yaml.reset()
     setPfxBase64('')
     setFileList([])
   }
@@ -65,6 +83,28 @@ export function CreateSecretModal({ open, onClose, cluster, namespace, onCreated
       }
       const payload = buildTlsSecretPayload(values, pfxBase64, ctx)
       await run(() => clusterApi.createTlsSecret(payload), values.name ?? '')
+    }
+  }
+
+  const submitYaml = async () => {
+    if (!yaml.text.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    if (kind === 'tls' && /tls\.(crt|key):\s*(""|'')/.test(yaml.text)) {
+      message.error('请把证书与私钥的 PEM 内容填入 tls.crt / tls.key')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yaml.text)
+      message.success('已提交')
+      onCreated()
+      close()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -104,9 +144,13 @@ export function CreateSecretModal({ open, onClose, cluster, namespace, onCreated
       open={open}
       title="创建密钥"
       onCancel={close}
-      onOk={submit}
+      onOk={yaml.on ? submitYaml : submit}
       okText="创建"
-      okButtonProps={{ loading: busy, disabled: busy || (kind === 'tls' && !pfxBase64) }}
+      okButtonProps={{ loading: busy, disabled: busy || (!yaml.on && kind === 'tls' && !pfxBase64) }}
+      yamlOn={yaml.on}
+      onYamlToggle={yaml.toggle}
+      yamlValue={yaml.text}
+      onYamlChange={yaml.setText}
     >
       <Segmented
         block

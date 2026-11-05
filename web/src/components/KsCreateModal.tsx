@@ -118,13 +118,10 @@ export function KsCreateModal({
         </div>
       )}
 
-      {/* 内容 */}
+      {/* 内容：YAML 模式下表单只隐藏不卸载，切回来时值还在 */}
       <div className="max-h-[62vh] overflow-auto px-8 py-6">
-        {yamlOn && onYamlChange ? (
-          <YamlEditor value={yamlValue} onChange={onYamlChange} minRows={20} maxRows={26} />
-        ) : (
-          children
-        )}
+        <div style={yamlOn ? { display: 'none' } : undefined}>{children}</div>
+        {yamlOn && onYamlChange && <YamlEditor value={yamlValue} onChange={onYamlChange} minRows={20} maxRows={26} />}
       </div>
 
       {/* 页脚 */}

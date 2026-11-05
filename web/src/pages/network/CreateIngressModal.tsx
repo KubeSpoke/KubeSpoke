@@ -15,10 +15,12 @@ import { useState } from 'react'
 import KsCreateModal from '../../components/KsCreateModal'
 import { DescriptionField, LabelRowsField } from '../../components/LabelRowsField'
 import { clusterApi } from '../../api/cluster'
-import { buildIngressPayload } from '../../api/payloads'
+import { buildIngressManifest, buildIngressPayload } from '../../api/payloads'
 import type { IngressFormValues, PathRow } from '../../api/payloads'
+import { resourceApi } from '../../api/resources'
 import { YamlPreview } from '../../components/YamlPreview'
 import { useResource } from '../../hooks/useResource'
+import { useYamlMode } from '../../hooks/useYamlMode'
 
 interface Props {
   open: boolean
@@ -60,6 +62,9 @@ export default function CreateIngressModal({ open, onClose, cluster, namespace, 
 
   const watched = Form.useWatch([], form) as IngressFormValues | undefined
   const preview = buildIngressPayload(watched ?? {}, { cluster, namespace })
+  const yaml = useYamlMode(() => [
+    buildIngressManifest(form.getFieldsValue(true) as IngressFormValues, { cluster, namespace }),
+  ])
 
   const classOptions = (classes.data ?? [])
     .map((c) => c.metadata?.name)
@@ -82,6 +87,7 @@ export default function CreateIngressModal({ open, onClose, cluster, namespace, 
 
   const close = () => {
     form.resetFields()
+    yaml.reset()
     setManualClass(false)
     setUseTls(false)
     onClose()
@@ -112,14 +118,36 @@ export default function CreateIngressModal({ open, onClose, cluster, namespace, 
     }
   }
 
+  const submitYaml = async () => {
+    if (!yaml.text.trim()) {
+      message.error('YAML 不能为空')
+      return
+    }
+    setBusy(true)
+    try {
+      await resourceApi.applyYaml(cluster, yaml.text)
+      message.success('已提交')
+      onCreated()
+      close()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <KsCreateModal
       open={open}
       title="创建路由"
       onCancel={close}
-      onOk={submit}
+      onOk={yaml.on ? submitYaml : submit}
       okText="创建"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: busy }}
+      yamlOn={yaml.on}
+      onYamlToggle={yaml.toggle}
+      yamlValue={yaml.text}
+      onYamlChange={yaml.setText}
     >
       <Form
         form={form}
