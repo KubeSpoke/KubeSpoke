@@ -37,6 +37,7 @@ namespace KubeSpoke.Server.Controllers
         /// <param name="tag">agent 镜像 tag，不传则用 AgentImageTag 配置</param>
         /// <returns></returns>
         [HttpGet]
+        [AllowAnonymous] // kubectl apply -f <url> 不带登录 Cookie，安装清单须匿名可拉；接口只回模板不含密钥
         public ContentResult Install(
             [FromServices] IConfiguration configuration,
             string? uuid, [Required] string name, string? dealerId, string? tag)
