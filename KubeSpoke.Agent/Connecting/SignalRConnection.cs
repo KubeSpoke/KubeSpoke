@@ -6,7 +6,6 @@ using k8s.Autorest;
 using k8s.KubeConfigModels;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
-using Microsoft.IdentityModel.Logging;
 using Serilog.Context;
 using Serilog.Core;
 using System;

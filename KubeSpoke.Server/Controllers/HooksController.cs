@@ -1,6 +1,5 @@
 ﻿using KubeSpoke.Server.Filters;
 using KubeSpoke.Server.Models;
-using IdentityModel.Client;
 using k8s.KubeConfigModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -40,7 +39,11 @@ namespace KubeSpoke.Server.Controllers
             }
 
             var jd = System.Text.Json.JsonDocument.Parse(body);
-            var eventKey = jd.RootElement.TryGetString("object_kind");
+            string eventKey = null;
+            if (jd.RootElement.TryGetProperty("object_kind", out var kind) && kind.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                eventKey = kind.GetString();
+            }
 
             logger.LogInformation($"[GITLAB 事件]：{eventKey} gitlabEvent: {gitlabEvent}");
 

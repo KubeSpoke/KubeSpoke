@@ -6,7 +6,6 @@ using k8s;
 using k8s.Autorest;
 using k8s.Models;
 using Microsoft.AspNetCore.JsonPatch;
-using Microsoft.IdentityModel.Tokens;
 using System.Collections.Generic;
 using System.Data;
 using System.Net.Http.Headers;
