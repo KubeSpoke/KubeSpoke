@@ -130,7 +130,9 @@ namespace KubeSpoke.Agent.Services.Tests
             var ok = await cli.RunAsync(null, ["--version"]);
 
             Assert.AreEqual(0, ok.ExitCode, $"dotnet --version 本该成功，stderr：{ok.StdErr}");
-            StringAssert.Contains(ok.StdOut, "10.", "输出要原样带回来，界面靠它显示版本");
+            // 别钉死 SDK 大版本：本机/CI 的 PATH 上是哪个 dotnet 就回哪个版本号，
+            // 只要原样带回了 x.y.z 形式的版本输出，管道就算验通
+            StringAssert.Matches(ok.StdOut.Trim(), new System.Text.RegularExpressions.Regex(@"^\d+\.\d+\.\d+$"), "输出要原样带回来，界面靠它显示版本");
 
             var bad = await cli.RunAsync(null, ["--version", "--not-a-real-flag"]);
             Assert.AreNotEqual(0, bad.ExitCode, "非 0 退出码不能被当成成功");
